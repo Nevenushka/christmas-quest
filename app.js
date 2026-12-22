@@ -153,18 +153,70 @@ admin=async function(){
    p.onclick=()=>partyRoom(sid,label,()=>admin(),null);b.after(p);
  });
 };
-/* Render a festive room with earned characters, for both live view and photo. */
+/* A festive scene shared by the live room and the exported class photo. */
 function partySVG(ids,label,animated=true){
- const sorted=[...new Set(ids)].sort((a,b)=>a-b);
- const lights=Array.from({length:23},(_,j)=>'<circle cx="'+(55+j*50)+'" cy="'+(88+Math.sin(j*.55)*16)+'" r="7" fill="'+['#ffce87','#e899cf','#93e5c4','#9dd6ff'][j%4]+'">'+(animated?'<animate attributeName="opacity" values=".4;1;.4" dur="'+(1.4+j%4*.3)+'s" repeatCount="indefinite"/>':'')+'</circle>').join('');
- const snow=Array.from({length:24},(_,j)=>'<circle cx="'+(45+j*47%310)+'" cy="'+(140+j*53%154)+'" r="'+(2+j%3)+'" fill="#e2edf9" opacity=".8"/>').join('');
- const ornaments=Array.from({length:15},(_,j)=>'<circle cx="'+(1000+(j%2?1:-1)*(8+j*4))+'" cy="'+(200+j*13)+'" r="8" fill="'+['#f5cb83','#ef9dbd','#a0e9ce'][j%3]+'"/>').join('');
+ const sorted=[...new Set(ids)].sort((a,b)=>a-b), colors=['#ffd08d','#f69fbe','#8fe0cc','#a9befa','#ffe8b6'];
+ const pulse=(j)=>animated?'<animate attributeName="opacity" values=".4;1;.4" dur="'+(1.7+j%5*.38)+'s" begin="-'+(j%7)*.21+'s" repeatCount="indefinite"/>':'';
+ const star=(x,y,r,c)=>'<path d="M'+x+' '+(y-r)+' '+(x+r*.25)+' '+(y-r*.25)+' '+(x+r)+' '+y+' '+(x+r*.25)+' '+(y+r*.25)+' '+x+' '+(y+r)+' '+(x-r*.25)+' '+(y+r*.25)+' '+(x-r)+' '+y+' '+(x-r*.25)+' '+(y-r*.25)+'Z" fill="'+c+'"/>';
+ const garland=Array.from({length:38},(_,j)=>{let x=35+j*30.5,y=90+Math.sin(j*.42)*10;return '<g><circle cx="'+x+'" cy="'+y+'" r="13" fill="#6ba68c"/><circle cx="'+(x-5)+'" cy="'+(y-5)+'" r="7" fill="#387a69"/><circle cx="'+(x+3)+'" cy="'+(y+12)+'" r="5" fill="'+colors[j%5]+'">'+pulse(j)+'</circle></g>'}).join('');
+ const snow=Array.from({length:32},(_,j)=>'<circle cx="'+(53+j*47%294)+'" cy="'+(133+j*31%106)+'" r="'+(1.5+j%3)+'" fill="#eefaff" opacity=".8">'+pulse(j)+'</circle>').join('');
+ const floor=Array.from({length:5},(_,r)=>Array.from({length:12},(_,c)=>'<rect x="'+(30+c*95)+'" y="'+(390+r*87)+'" width="93" height="85" rx="9" fill="'+colors[(r+c*3)%colors.length]+'" opacity="'+((r+c)%3===0?.12:.045)+'"/>').join('')).join('');
+ const treeLights=Array.from({length:30},(_,j)=>{let y=167+j*6.8,w=(y-127)*.39,x=1008+Math.sin(j*2.7)*w;return '<g><circle cx="'+x+'" cy="'+y+'" r="9" fill="'+colors[j%5]+'" opacity=".22"/><circle cx="'+x+'" cy="'+y+'" r="'+(3+j%3)+'" fill="'+colors[j%5]+'">'+pulse(j)+'</circle></g>'}).join('');
+ const wallStars=Array.from({length:26},(_,j)=>'<g opacity=".65">'+star(380+j*59%445,112+j*83%112,3+j%5,colors[j%5])+pulse(j)+'</g>').join('');
+ const boxed=(x,y,w,h,c,r)=>'<g><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="6" fill="'+c+'"/><rect x="'+(x-3)+'" y="'+y+'" width="'+(w+6)+'" height="'+Math.max(9,h*.2)+'" rx="4" fill="'+c+'" stroke="'+r+'" stroke-opacity=".5"/><path d="M'+(x+w/2)+' '+y+'v'+h+'M'+x+' '+(y+h*.35)+'h'+w+'" stroke="'+r+'" stroke-width="5"/><path d="M'+(x+w/2)+' '+y+'q-18-22-21-9 5 10 21 9q18-22 21-9-5 10-21 9" stroke="'+r+'" stroke-width="3" fill="none"/></g>';
  const chars=sorted.map((i,j)=>{
-   const row=Math.floor(j/9),count=Math.min(9,sorted.length-row*9),col=j%9,x=600+(col-(count-1)/2)*119-64,y=340+row*144;
-   return characterSVG(i,animated).replace('width="512" height="512"','x="'+x+'" y="'+y+'" width="128" height="128"')+'<text x="'+(x+64)+'" y="'+(y+124)+'" font-size="12" font-weight="700" fill="#fff6e6" text-anchor="middle">'+esc(GIFTS[i].name)+'</text>';
+   const row=Math.floor(j/9),count=Math.min(9,sorted.length-row*9),col=j%9,x=600+(col-(count-1)/2)*119-75,y=358+row*137;
+   return '<ellipse cx="'+(x+75)+'" cy="'+(y+120)+'" rx="48" ry="9" fill="#102535" opacity=".5"/>'+characterSVG(i,animated).replace('width="512" height="512"','x="'+x+'" y="'+y+'" width="150" height="150"')+'<text x="'+(x+75)+'" y="'+(y+132)+'" font-size="12" font-weight="700" fill="#fff6e6" text-anchor="middle" paint-order="stroke" stroke="#1b3444" stroke-width="3">'+esc(GIFTS[i].name)+'</text>';
  }).join('');
- const tree='<g><rect x="981" y="350" width="37" height="45" rx="8" fill="#a87d54"/><path d="M1000 135 924 250H955L900 335H930L882 391H1118L1070 335H1100L1045 250H1076Z" fill="#2c8877"/><path d="M1000 135 924 250H955L900 335H930L882 391H1000Z" fill="#388f80"/><path d="M1000 115l7 16 17 2-12 11 3 17-15-8-15 8 3-17-12-11 17-2Z" fill="#ffe5a0"/>'+ornaments+'<g fill="#e99cbf"><rect x="873" y="367" width="52" height="37" rx="5"/><rect x="1053" y="375" width="51" height="35" rx="5" fill="#92d7ce"/><path d="M899 367v37m-26-19h52m154-10v35m-26-18h51" stroke="#ffe0a2" stroke-width="5"/></g></g>';
- return '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="850" viewBox="0 0 1200 850"><defs><linearGradient id="partywall" x2="0" y2="1"><stop stop-color="#203a57"/><stop offset="1" stop-color="#345e65"/></linearGradient><linearGradient id="partyfloor" x2="0" y2="1"><stop stop-color="#3d5267"/><stop offset="1" stop-color="#263047"/></linearGradient></defs><rect width="1200" height="850" rx="24" fill="url(#partywall)"/><rect x="16" y="16" width="1168" height="818" rx="18" fill="none" stroke="#e9c990" stroke-width="2"/><path d="M18 380H1182V832H18Z" fill="url(#partyfloor)"/><path d="M18 520H1182M18 665H1182M18 810H1182M600 380L410 832M600 380L790 832" stroke="#ffffff" opacity=".09" stroke-width="2"/><g font-family="system-ui,sans-serif"><text x="600" y="53" font-size="32" fill="#ffe5a4" font-weight="800" text-anchor="middle">LITTLE DIGITAL FRIENDS · CHRISTMAS PARTY</text><path d="M50 88Q180 123 310 88T570 88 830 88 1150 88" fill="none" stroke="#e1c49b" stroke-width="2"/>'+lights+'<rect x="40" y="128" width="320" height="192" rx="18" fill="#10243c" stroke="#b3d5d9" stroke-width="5"/>'+snow+'<path d="M200 128v192M40 225h320" stroke="#b3d5d9" stroke-width="5"/><path d="M45 286Q112 251 200 285T355 282V315H45Z" fill="#d7e9f4"/><g><path d="M600 90v40" stroke="#dbeaf3" stroke-width="3"/><circle cx="600" cy="170" r="39" fill="#bbdce9" stroke="#eaf7ff" stroke-width="3"/><path d="M562 170h76m-69-22h62m-62 44h62m-31-61v78m0-78q-55 39 0 78m0-78q55 39 0 78" fill="none" stroke="#edf9ff" stroke-opacity=".85" stroke-width="2"/></g>'+tree+'<rect x="381" y="238" width="438" height="82" rx="20" fill="#102c3d" stroke="#f0d093" stroke-width="1"/><text x="600" y="272" font-size="24" font-weight="800" fill="#fff0d3" text-anchor="middle">'+esc(label)+'</text><text x="600" y="298" font-size="15" fill="#a9ddd0" text-anchor="middle">'+sorted.length+' / 26 дигитални приятели · 2026</text>'+chars+'<text x="600" y="815" font-size="17" font-weight="700" fill="#f3d9a1" text-anchor="middle">✦ ВЕСЕЛА КОЛЕДА ✦</text></g></svg>';
+ const tree='<g><rect x="989" y="350" width="37" height="45" rx="8" fill="#b98f5f"/><path d="M1008 135 932 245H958L901 320H939L884 383H1132L1077 320H1115L1058 245H1084Z" fill="#287c67" stroke="#8ac4a2" stroke-opacity=".35" stroke-width="2"/><path d="M1008 135 932 245H958L901 320H939L884 383H1008Z" fill="#3c9c7d"/><path d="M963 229q40 23 90 2M938 297q70 32 141 0M913 357q97 36 190 0" fill="none" stroke="#f6d79a" stroke-width="5" stroke-dasharray="2 7" stroke-linecap="round"/>'+star(1008,125,24,'#ffe7a0')+treeLights+boxed(874,365,57,38,'#d66885','#ffd9ad')+boxed(1057,376,65,41,'#77c5b7','#ffe1a3')+boxed(946,386,48,30,'#a391da','#f7d8a1')+'</g>';
+ const fireplace='<g><rect x="57" y="250" width="276" height="132" rx="13" fill="#b17167"/><path d="M67 269h256M67 295h256M67 321h256M67 347h256M67 373h256" stroke="#e4a494" stroke-width="2" opacity=".6"/><path d="M121 372v-58a74 74 0 0 1 148 0v58Z" fill="#27243c"/><ellipse cx="195" cy="359" rx="50" ry="17" fill="#f3a362" opacity=".35"/><path d="M166 353q-14-26 13-48-2 21 11 22 17-28 15-46 30 22 22 50 14-13 16-23 13 34-8 48-40 20-69-3Z" fill="#ffc16c">'+(animated?'<animate attributeName="opacity" values=".65;1;.8;1;.65" dur="1.8s" repeatCount="indefinite"/>':'')+'</path><path d="M183 355q-9-14 10-30 3 12 12 5 13 16 6 24Z" fill="#fff0ad"/><path d="M154 368l81-8m-73-9 70 17" stroke="#9c674c" stroke-width="9" stroke-linecap="round"/><rect x="47" y="240" width="296" height="16" rx="6" fill="#e1ae8d"/><g fill="#e8879d"><path d="M101 258h33v31q18 4 15 18-11 13-45 0Z"/><path d="M251 258h33v31q18 4 15 18-11 13-45 0Z"/></g><path d="M101 259h33m117 0h33" stroke="#fff1d2" stroke-width="9"/><rect x="45" y="381" width="300" height="12" rx="4" fill="#d2a27d"/></g>';
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="850" viewBox="0 0 1200 850"><defs><linearGradient id="partywall" x2="0" y2="1"><stop stop-color="#173d4d"/><stop offset="1" stop-color="#315f61"/></linearGradient><linearGradient id="partyfloor" x2="0" y2="1"><stop stop-color="#654354"/><stop offset="1" stop-color="#26384a"/></linearGradient><radialGradient id="partyglow"><stop stop-color="#ffd59e" stop-opacity=".65"/><stop offset="1" stop-color="#ffd59e" stop-opacity="0"/></radialGradient></defs><rect width="1200" height="850" rx="24" fill="url(#partywall)"/><rect x="17" y="17" width="1166" height="816" rx="18" fill="none" stroke="#ecc78e" stroke-width="2"/><circle cx="200" cy="300" r="218" fill="url(#partyglow)"/><circle cx="1008" cy="285" r="208" fill="url(#partyglow)"/><path d="M18 380H1182V832H18Z" fill="url(#partyfloor)"/>'+floor+'<ellipse cx="600" cy="589" rx="554" ry="224" fill="#fce8aa" opacity=".04" stroke="#eac59c" stroke-opacity=".2" stroke-width="3"/><g font-family="system-ui,sans-serif"><text x="600" y="54" font-size="31" fill="#ffe5a4" font-weight="800" text-anchor="middle">LITTLE DIGITAL FRIENDS · CHRISTMAS PARTY</text>'+garland+wallStars+'<rect x="43" y="120" width="310" height="130" rx="20" fill="#142d48" stroke="#c6e4dd" stroke-width="4"/>'+snow+'<path d="M198 120v130M43 185h310" stroke="#c6e4dd" stroke-width="4"/><path d="M48 225Q110 200 198 226T348 220V245H48Z" fill="#d4e6f4"/><path d="M43 122Q101 140 70 220L41 249m312-127q-58 18-27 98l29 29" fill="#df9caa" stroke="#f1c0c6" stroke-width="2"/>'+fireplace+'<g><path d="M600 104v27" stroke="#ffe6cb" stroke-width="3"/><circle cx="600" cy="169" r="42" fill="#afc7dc" stroke="#fff0df" stroke-width="3"/><path d="M560 169h80m-72-23h64m-64 46h64m-32-65v84m0-84q-59 42 0 84m0-84q59 42 0 84" fill="none" stroke="#fff3de" stroke-width="2"/><g fill="#fef0ce" opacity=".35"><path d="M573 132 470 110 540 170ZM627 132 730 110 660 170ZM570 181 459 226 565 205ZM630 181 741 226 635 205Z"/></g>'+star(647,136,9,'#fff2c4')+'</g>'+tree+'<rect x="376" y="237" width="448" height="87" rx="20" fill="#173541" stroke="#efd09a" stroke-width="1.5"/><rect x="384" y="245" width="432" height="71" rx="15" fill="none" stroke="#efd09a" stroke-opacity=".3"/><text x="600" y="274" font-size="24" font-weight="800" fill="#fff0d3" text-anchor="middle">'+esc(label)+'</text><text x="600" y="301" font-size="15" fill="#acdcd1" text-anchor="middle">'+sorted.length+' / 26 дигитални приятели · 2026</text>'+chars+'<text x="600" y="815" font-size="17" font-weight="700" fill="#f3d9a1" text-anchor="middle">✦ ВЕСЕЛА КОЛЕДА ✦</text></g></svg>';
+}
+/* Original, soft music-box melody with gentle bell harmonics. No external audio. */
+function attachPartyMusic(){
+  const b=document.createElement('button');b.className='ghost';b.type='button';b.textContent='♫ Музика: пусни';b.setAttribute('aria-pressed','false');
+  $('#partyphoto').before(b);
+  let audio=null,timer=null,playing=false,disposed=false,next=0,step=0,master=null;
+  const melody=[72,76,79,76,74,77,81,77,76,79,83,79,74,77,79,0,72,76,84,79,81,77,74,0,76,79,83,84,79,76,72,0];
+  const bass=[48,50,52,55,48,53,52,55];
+  const hz=n=>440*2**((n-69)/12);
+  function bell(note,when,level,duration=0.8,soft=false){
+    if(!note||!audio||!master)return;
+    for(const [ratio,amp] of (soft?[[1,1]]:[[1,1],[2,.23],[3.01,.12]])){
+      const osc=audio.createOscillator(),gain=audio.createGain();osc.type=soft?'triangle':'sine';osc.frequency.value=hz(note)*ratio;
+      gain.gain.setValueAtTime(.0001,when);gain.gain.exponentialRampToValueAtTime(level*amp,when+.025);gain.gain.exponentialRampToValueAtTime(.0001,when+duration);
+      osc.connect(gain);gain.connect(master);osc.start(when);osc.stop(when+duration+.03);
+    }
+  }
+  function schedule(){
+    if(!playing||!audio)return;
+    if(next<audio.currentTime)next=audio.currentTime+.04;
+    while(next<audio.currentTime+.32){
+      const ix=step%melody.length;bell(melody[ix],next,.15,.68);
+      if(ix%4===0){bell(bass[Math.floor(ix/4)],next,.065,1.3,true);bell(bass[Math.floor(ix/4)]+7,next,.035,1.05,true)}
+      if(ix%8===7)bell(91,next,.035,.58);
+      next+=.47;step++;
+    }
+  }
+  function update(){b.textContent=playing?'♫ Музика: спри':'♫ Музика: пусни';b.setAttribute('aria-pressed',String(playing))}
+  function halt(){
+    playing=false;if(timer!==null){clearInterval(timer);timer=null}
+    if(audio){const a=audio;audio=null;master=null;a.close().catch(()=>{})}update();
+  }
+  async function begin(){
+    if(disposed||playing)return;
+    try{
+      const ctx=new (window.AudioContext||window.webkitAudioContext)();audio=ctx;master=ctx.createGain();master.gain.value=.18;master.connect(ctx.destination);
+      await ctx.resume();
+      if(disposed||audio!==ctx){ctx.close().catch(()=>{});return}
+      if(ctx.state!=='running'){halt();return}
+      playing=true;next=ctx.currentTime+.05;step=0;schedule();timer=setInterval(schedule,100);update();
+    }catch{halt()}
+  }
+  b.onclick=()=>playing?halt():begin();
+  unsub.push(()=>{disposed=true;halt()});
+  // Start quietly after the explicit entrance interaction when the browser permits.
+  begin();
 }
 let partyGeneration=0;
 function partyRoom(sid,label,goBack,demoIds){
@@ -172,6 +224,7 @@ function partyRoom(sid,label,goBack,demoIds){
  let ids=[],busyPhoto=false,revision=0;
  const current=()=>mode==='party'&&token===partyGeneration;
  render(panel('<div class="row"><div><div class="eyebrow">Christmas Party Room</div><h2>Коледно парти · '+esc(label)+'</h2></div><button class="ghost" id="partyback">← Назад</button></div><p>Всеки спечелен герой се появява тук автоматично. Снимката не включва ученически имена или лични кодове.</p><div class="row"><strong id="partycount">Зареждаме…</strong><button id="partyphoto" disabled>📸 Направи обща снимка</button></div><p id="status" class="status" role="status"></p><div id="partyscene" style="border-radius:16px;overflow:hidden;background:#1a3b46"></div>'));
+ attachPartyMusic();
  const draw=()=>{if(!current())return;$('#partycount').textContent=ids.length+' от 26 героя';$('#partyphoto').disabled=busyPhoto||!ids.length;$('#partyscene').innerHTML=partySVG(ids,label,!matchMedia('(prefers-reduced-motion: reduce)').matches).replace('width="1200" height="850"','width="1200" height="850" style="width:100%;height:auto;display:block"')};
  $('#partyback').onclick=()=>{stop();partyGeneration++;Promise.resolve(goBack()).catch(fail)};
  $('#partyphoto').onclick=async()=>{if(busyPhoto||!ids.length)return;busyPhoto=true;draw();try{for(let n=3;n>0;n--){if(!current())return;status('Усмивка! '+n+'…');await new Promise(r=>setTimeout(r,700))}if(!current())return;tone();confetti();status('Весела Коледа! Снимката е готова.');await rasterSVG(partySVG(ids,label,false),1800,1275,'christmas-party-'+label.replace(/[^\p{L}\p{N}-]+/gu,'-').slice(0,70)+'.png')}catch(e){if(current())fail(e)}finally{busyPhoto=false;if(current())draw()}};
