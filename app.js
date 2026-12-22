@@ -150,7 +150,7 @@ admin=async function(){
  document.querySelectorAll('[data-view]').forEach(b=>{
    const sid=b.dataset.view,label=b.parentElement.querySelector('strong').textContent;
    const p=document.createElement('button');p.className='ghost';p.textContent='🎉 Парти стая';
-   p.onclick=()=>partyRoom(sid,label,()=>admin(),null);b.after(p);
+   p.onclick=()=>partyRoom(sid,label,()=>admin(),null,true);b.after(p);
  });
 };
 /* A festive scene shared by the live room and the exported class photo. */
@@ -240,6 +240,7 @@ function attachPartyMusic(){
       noise=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*.15),ctx.sampleRate);const data=noise.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
       await ctx.resume();
       if(disposed||audio!==ctx){ctx.close().catch(()=>{});return}
+      if(b.disabled){halt();return}
       if(ctx.state!=='running'){halt();return}
       playing=true;next=ctx.currentTime+.05;step=0;schedule();timer=setInterval(schedule,80);update();
     }catch{halt()}
@@ -249,12 +250,13 @@ function attachPartyMusic(){
   begin();
 }
 let partyGeneration=0;
-function partyRoom(sid,label,goBack,demoIds){
+function partyRoom(sid,label,goBack,demoIds,isTeacher=false){
  stop();mode='party';const token=++partyGeneration;
  let ids=[],busyPhoto=false,revision=0;
  const current=()=>mode==='party'&&token===partyGeneration;
  render(panel('<div class="row"><div><div class="eyebrow">Christmas Party Room</div><h2>Коледно парти · '+esc(label)+'</h2></div><button class="ghost" id="partyback">← Назад</button></div><p>Всеки спечелен герой се появява тук автоматично. Снимката не включва ученически имена или лични кодове.</p><div class="row"><strong id="partycount">Зареждаме…</strong><button id="partyphoto" disabled>📸 Направи обща снимка</button></div><p id="status" class="status" role="status"></p><div id="partyscene" style="border-radius:16px;overflow:hidden;background:#1a3b46"></div>'));
  attachPartyMusic();
+ attachPartyActivities(sid,isTeacher,demoIds);
  const draw=()=>{if(!current())return;$('#partycount').textContent=ids.length+' от 26 героя';$('#partyphoto').disabled=busyPhoto||!ids.length;$('#partyscene').innerHTML=partySVG(ids,label,!matchMedia('(prefers-reduced-motion: reduce)').matches).replace('width="1200" height="850"','width="1200" height="850" style="width:100%;height:auto;display:block"')};
  $('#partyback').onclick=()=>{stop();partyGeneration++;Promise.resolve(goBack()).catch(fail)};
  $('#partyphoto').onclick=async()=>{if(busyPhoto||!ids.length)return;busyPhoto=true;draw();try{for(let n=3;n>0;n--){if(!current())return;status('Усмивка! '+n+'…');await new Promise(r=>setTimeout(r,700))}if(!current())return;tone();confetti();status('Весела Коледа! Снимката е готова.');await rasterSVG(partySVG(ids,label,false),1800,1275,'christmas-party-'+label.replace(/[^\p{L}\p{N}-]+/gu,'-').slice(0,70)+'.png')}catch(e){if(current())fail(e)}finally{busyPhoto=false;if(current())draw()}};
@@ -269,4 +271,96 @@ function partyRoom(sid,label,goBack,demoIds){
      if(!current()||n!==revision)return;ids=claimed.map(b=>cache.get(b));draw();if(!busyPhoto)status('');
    }catch(e){if(current()&&n===revision)fail(e)}
  },e=>{if(current())fail(e)}));
+}
+
+/* Shared refreshments and teacher-moderated video requests. */
+const treatToppings={
+ marsh:'Маршмелоу',sprinkles:'Цветни пръчици',honey:'Мед',cookie:'Бисквитка',cream:'Сметана',candy:'Захарно бастунче',choc:'Шоколад',berry:'Ягоди',cinnamon:'Канела',stars:'Звездички',mint:'Мента',wafer:'Вафлена пръчица'
+};
+const treatPalette=['#f8c8dd','#f284a8','#dc665c','#ffb76a','#f7de8c','#acdca0','#6ddbc8','#7ccef7','#a69cf0','#d3a8ef','#f9ecd4','#8d5746'];
+function safeHex(x){return /^#[0-9a-f]{6}$/i.test(x||'')?x:'#f8c8dd'}
+function mixTreatColors(a,b,p){
+ a=safeHex(a);b=safeHex(b);p=Math.max(0,Math.min(100,Number(p)||0))/100;
+ return '#'+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-p)+parseInt(b.slice(i,i+2),16)*p).toString(16).padStart(2,'0')).join('');
+}
+function treatSVG(t,prefix='treat'){
+ const cake=t.kind==='cake',a=safeHex(t.a),b=safeHex(t.b),c=mixTreatColors(a,b,t.mix),cup=safeHex(t.cup),tops=Array.isArray(t.tops)?t.tops:[];
+ const r=(x,y,w,h,fill,rx=4)=>'<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="'+rx+'" fill="'+fill+'"/>';
+ const e=(x,y,rx,ry,fill)=>'<ellipse cx="'+x+'" cy="'+y+'" rx="'+rx+'" ry="'+ry+'" fill="'+fill+'"/>';
+ const topping={
+  marsh:(x,y)=>r(x-12,y-11,24,17,'#fff1f7',5)+e(x,y-8,8,2,'#ffd9eb'),
+  sprinkles:(x,y)=>[-10,0,10].map((n,j)=>'<rect x="'+(x+n)+'" y="'+(y-7+j%2*8)+'" width="10" height="4" rx="2" fill="'+['#f37ca4','#f8ce6d','#71dbca'][j]+'" transform="rotate('+(j*40-30)+' '+(x+n)+' '+y+')"/>').join(''),
+  honey:(x,y)=>'<path d="M'+(x-11)+' '+(y-8)+'q12-12 24 0l-3 15q-5 10-10 0l-4-7q-8 9-7-8Z" fill="#ffcc5e" stroke="#f0aa43" stroke-width="2"/>',
+  cookie:(x,y)=>e(x,y,13,13,'#c7915e')+[[-5,-4],[4,-5],[2,5],[-5,6]].map(p=>e(x+p[0],y+p[1],2,2,'#624331')).join(''),
+  cream:(x,y)=>'<path d="M'+(x-16)+' '+(y+6)+'q-4-10 9-11-3-7 6-7 0-8 5-12 13 10 5 18 13 6 8 12Z" fill="#fff6e8"/>',
+  candy:(x,y)=>'<path d="M'+(x+3)+' '+(y+13)+'v-31q0-12-10-12t-10 12" fill="none" stroke="#fff4e0" stroke-width="9" stroke-linecap="round"/><path d="M'+(x+3)+' '+(y+13)+'v-31q0-12-10-12t-10 12" fill="none" stroke="#ed7092" stroke-width="8" stroke-dasharray="6 6"/>',
+  choc:(x,y)=>'<g transform="rotate(-24 '+x+' '+y+')">'+r(x-8,y-18,16,30,'#774636',3)+'<path d="M'+(x-8)+' '+(y-6)+'h16M'+(x-8)+' '+(y+3)+'h16" stroke="#ad755b" stroke-width="2"/></g>',
+  berry:(x,y)=>'<path d="M'+x+' '+(y+14)+'q-25-24-9-28 9-4 18 0 16 4-9 28Z" fill="#ef687e"/><path d="M'+(x-10)+' '+(y-14)+'l10-6 10 6-10 5Z" fill="#72bb82"/>'+e(x-4,y-4,1.5,2,'#ffe9b0')+e(x+3,y+1,1.5,2,'#ffe9b0'),
+  cinnamon:(x,y)=>'<g transform="rotate(22 '+x+' '+y+')">'+r(x-9,y-19,7,30,'#ab6643')+r(x,y-22,7,30,'#c98254')+'</g>',
+  stars:(x,y)=>'<path d="M'+x+' '+(y-13)+'l4 8 9 2-7 6 2 9-8-4-8 4 2-9-7-6 9-2Z" fill="#ffde80" stroke="#fff2b0"/>',
+  mint:(x,y)=>'<path d="M'+x+' '+(y+8)+'q-21-19-19-27 21 1 19 27 3-27 20-25 0 19-20 25Z" fill="#67bd94"/>',
+  wafer:(x,y)=>'<g transform="rotate(-18 '+x+' '+y+')">'+r(x-6,y-24,12,38,'#dcac76')+'<path d="M'+(x-6)+' '+(y-19)+'l12 5m-12 3 12 5m-12 3 12 5" stroke="#a87558" stroke-width="3"/></g>'
+ };
+ let decor=tops.filter(k=>topping[k]).map((k,j)=>{let n=tops.length,x=140+(j-(n-1)/2)*Math.min(29,153/Math.max(1,n-1)),y=(cake?75:81)-Math.sin((j+1)*Math.PI/(n+1))*19;return topping[k](x,y)}).join('');
+ let body=cake?'<path d="M80 119h120l-16 69H96Z" fill="'+cup+'" stroke="#fbe8d5" stroke-width="2"/><path d="M105 128l9 52m13-52 3 52m16-52-3 52m16-52-9 52" stroke="#fff" opacity=".22" stroke-width="4"/><path d="M76 118q-14-18 17-28-8-19 21-23-4-19 26-28 25 8 20 24 28 5 23 25 32 8 21 30Z" fill="'+c+'" stroke="#fff3dd" stroke-width="2"/><path d="M92 101q35-9 80 0M110 76q21-8 41 0" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="5" stroke-linecap="round"/>':'<path d="M203 108h14q23 0 23 23t-23 23h-14" fill="none" stroke="'+cup+'" stroke-width="12"/><path d="M72 91h136l-13 81q-4 18-21 18h-68q-19 0-22-18Z" fill="'+cup+'" stroke="#fff0d4" stroke-width="3"/><path d="M84 106h112l-10 58q-3 12-15 12h-62q-12 0-15-12Z" fill="'+c+'"/>'+e(140,106,56,12,c)+e(140,94,67,13,'#fff2e1')+e(140,96,60,10,c)+'<path d="M100 121v36" stroke="#fff" opacity=".5" stroke-width="5" stroke-linecap="round"/>';
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="280" height="218" viewBox="0 0 280 218" style="width:100%;height:auto;max-height:210px"><title>'+esc(cake?'Коледно кексче':'Топла напитка')+'</title><ellipse cx="140" cy="195" rx="92" ry="12" fill="#102535" opacity=".35"/>'+body+decor+'<path d="M27 67l3 8 8 3-8 3-3 8-3-8-8-3 8-3Z M252 50l3 8 8 3-8 3-3 8-3-8-8-3 8-3Z" fill="#f3d9a1"/></svg>';
+}
+function parseYoutube(value){
+ try{const u=new URL(value.trim());if(!['https:','http:'].includes(u.protocol))return null;const host=u.hostname.toLowerCase();let v;if(host==='youtu.be')v=u.pathname.split('/')[1];else if(['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com'].includes(host)){v=u.pathname==='/watch'?u.searchParams.get('v'):/^\/(shorts|live|embed)\//.test(u.pathname)?u.pathname.split('/')[2]:null}return /^[A-Za-z0-9_-]{11}$/.test(v||'')?v:null}catch{return null}
+}
+function attachPartyActivities(sid,isTeacher,demoIds){
+ const scene=$('#partyscene');if(!scene)return;
+ const token=partyGeneration,current=()=>mode==='party'&&token===partyGeneration;
+ const ownBox=demoIds?'01':ticket?.box;
+ let ownIndex=demoIds?.[0],drinks=[],cakes=[],ownRequest=null,queue=[],dj='',resumeMusic=false;
+ let root=document.createElement('section');root.className='party-workshop';root.innerHTML='<style>.party-workshop{margin-top:24px}.pw-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px}.pw-card{background:#173942;border:1px solid #ffffff20;border-radius:20px;padding:18px;min-width:0}.pw-card h3{margin:0 0 10px}.pw-palette{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.pw-palette button{width:26px;height:26px;border-radius:50%;border:2px solid #ffffff60;padding:0;min-width:0}.pw-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pw-controls input[type=color]{height:38px;width:100%;padding:4px}.pw-tops{display:flex;flex-wrap:wrap;gap:5px}.pw-tops label{font-size:12px;padding:5px 8px;border:1px solid #ffffff23;border-radius:13px;cursor:pointer}.pw-tops input{accent-color:#eac67e}.pw-preview{background:#112e3b;border-radius:14px;margin:8px 0}.pw-table{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}.pw-small{border:1px solid #ffffff28;background:#173943;border-radius:12px;padding:6px;text-align:center}.pw-small svg{max-height:120px}.pw-queue{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}.pw-queue a{color:#ffe0a2}.pw-card select,.pw-card input[type=url]{width:100%;box-sizing:border-box}.pw-queue button{padding:7px 10px}.pw-status{min-height:1.4em;font-size:13px;color:#ffe0a2}</style><div class="row"><h2>Празнични кътове</h2><button class="ghost" id="pwtop">↑ Към снимката</button></div><div class="pw-grid" id="pwforms"></div><div class="pw-card" style="margin-top:14px"><h3>🍪 Общата коледна маса</h3><div id="pwtables" class="pw-table"></div><p class="muted" id="pwcount"></p></div><div class="pw-card" style="margin-top:14px"><h3>🎧 DJ кът · YouTube</h3><div id="pwdj"></div><p class="pw-status" id="pwdjstatus"></p><div id="pwqueue"></div></div>';
+ scene.after(root);$('#pwtop').onclick=()=>$('#partyphoto').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+ const msg=(id,t)=>{if(current()&&$(id))$(id).textContent=t};
+ const err=e=>{msg('#pwdjstatus','Възникна грешка: '+(e?.message||'опитай отново'));console.error(e)};
+ const table=()=>{if(!current())return;const all=[...drinks,...cakes];$('#pwcount').textContent=all.length?all.length+' почерпки от дигиталните приятели':'Масата още е празна. Бъди първият!';$('#pwtables').innerHTML=all.map(t=>'<div class="pw-small">'+treatSVG(t)+'<strong>'+esc(GIFTS[t.index]?.name||'Приятел')+'</strong><div class="muted">'+esc(({cocoa:'Какао',tea:'Чай',latte:'Капучино',vanilla:'Ванилия',chocolate:'Шоколад',berry:'Плодово'})[t.base]||'Почерпка')+'</div></div>').join('')};
+ const forms=$('#pwforms');
+ function createForm(kind){
+  const cake=kind==='cake',id='pw-'+kind,opts=cake?[['vanilla','Ванилово'],['chocolate','Шоколадово'],['berry','Плодово']]:[['cocoa','Какао'],['tea','Чай'],['latte','Капучино']];
+  const box=document.createElement('div');box.className='pw-card';box.innerHTML='<h3>'+(cake?'🧁 Коледна сладкарница':'☕ Коледно кафене')+'</h3><label>Основа<select id="'+id+'-base">'+opts.map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><div class="pw-preview" id="'+id+'-preview"></div><div class="pw-controls"><label>Цвят А<input type="color" id="'+id+'-a" value="'+(cake?'#f8c8dd':'#8d5746')+'"></label><label>Цвят Б<input type="color" id="'+id+'-b" value="#f9ecd4"></label></div><div class="pw-palette" data-palette="a"></div><div class="pw-palette" data-palette="b"></div><label>Смеси А ↔ Б <input type="range" min="0" max="100" value="35" id="'+id+'-mix" style="width:100%"></label><label>'+(cake?'Цвят на хартийката':'Цвят на чашата')+'<input type="color" id="'+id+'-cup" value="#8caccb" style="width:100%;height:38px"></label><div class="pw-palette" data-palette="cup"></div><p class="muted" style="margin:5px 0">Добави украси (до 8)</p><div class="pw-tops">'+Object.entries(treatToppings).map(([k,v])=>'<label><input type="checkbox" value="'+k+'"> '+v+'</label>').join('')+'</div><p class="pw-status" id="'+id+'-status"></p><button id="'+id+'-send" class="wide">🍰 Почерпи приятелите</button>';
+  forms.append(box);
+  const el=k=>$('#'+id+'-'+k),data=()=>({kind,base:el('base').value,a:el('a').value,b:el('b').value,mix:Number(el('mix').value),cup:el('cup').value,tops:[...box.querySelectorAll('input[type=checkbox]:checked')].map(n=>n.value).slice(0,8),index:ownIndex});
+  function preview(){el('preview').innerHTML=treatSVG(data());let chosen=box.querySelectorAll('input[type=checkbox]:checked').length;box.querySelectorAll('input[type=checkbox]:not(:checked)').forEach(c=>c.disabled=chosen>=8);el('send').disabled=!Number.isInteger(ownIndex)}
+  box.querySelectorAll('[data-palette]').forEach((p,k)=>{p.setAttribute('aria-label','Палитра '+['А','Б','чаша'][k]);treatPalette.forEach(color=>{let bt=document.createElement('button');bt.type='button';bt.title=color;bt.style.background=color;bt.onclick=()=>{el(p.dataset.palette).value=color;preview()};p.append(bt)})});
+  box.addEventListener('input',preview);el('base').onchange=()=>{el('a').value=({cocoa:'#8d5746',tea:'#e0a660',latte:'#d1a283',vanilla:'#f9ecd4',chocolate:'#8d5746',berry:'#e8a1c9'})[el('base').value];preview()};preview();
+  el('send').onclick=async()=>{if(!Number.isInteger(ownIndex))return;el('send').disabled=true;try{const t=data();if(demoIds){if(cake)cakes=[t];else drinks=[t];table()}else await sdk.setDoc(doc('sessions',sid,cake?'cakes':'drinks',ownBox),t);msg('#'+id+'-status','Готово! Почерпката е на общата маса.');tone()}catch(e){msg('#'+id+'-status','Не успяхме да споделим. Опитай пак.');console.error(e)}finally{if(current())preview()}};
+  return preview;
+ }
+ const previews=!isTeacher?[createForm('drink'),createForm('cake')]:[];
+ if(!demoIds&&!isTeacher&&ownBox)sdk.getDoc(doc('sessions',sid,'prizes',ownBox)).then(p=>{if(current()&&p.exists()){ownIndex=p.data().index;previews.forEach(f=>f())}}).catch(err);
+ function musicPlaying(active){
+  if(!current())return;const b=[...app.querySelectorAll('button')].find(x=>x.textContent.startsWith('♫ Музика:'));if(!b)return;
+  if(active){if(!b.disabled){resumeMusic=b.getAttribute('aria-pressed')==='true';if(resumeMusic)b.click();b.disabled=true;b.title='Учителят възпроизвежда видео'}}
+  else if(b.disabled){b.disabled=false;b.title='';if(resumeMusic){b.click();resumeMusic=false}}
+ }
+ function renderDJ(){
+  if(!current())return;musicPlaying(!!dj);
+  if(isTeacher){
+   const active=queue.find(q=>q.id===dj),pending=queue.filter(q=>q.state==='pending').sort((a,b)=>(a.created?.seconds||0)-(b.created?.seconds||0)||a.id.localeCompare(b.id));
+   $('#pwdj').innerHTML=active?'<p>▶ Сега: предложение от '+esc(GIFTS[active.index]?.name||'Приятел')+'</p><div class="pw-queue"><a target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/watch?v='+esc(active.video)+'">Отвори одобреното видео в YouTube</a><button id="pwfinish">✓ Приключи</button></div>':'<p class="muted">Одобри следващото предложение, отвори видеото и сподели екрана си. Само едно видео е активно.</p>';
+   $('#pwqueue').innerHTML=pending.map((q,i)=>'<div class="pw-queue"><span>'+esc(GIFTS[q.index]?.name||'Приятел')+' · </span><a target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/watch?v='+esc(q.video)+'">Преглед</a><button data-pwstart="'+esc(q.id)+'" '+(dj||i!==0?'disabled':'')+'>Одобри и пусни</button><button class="ghost" data-pwreject="'+esc(q.id)+'">Откажи</button></div>').join('')||'<p class="muted">Няма чакащи предложения.</p>';
+   const control=doc('sessions',sid,'partyControl','dj'),req=id=>doc('sessions',sid,'musicRequests',id);
+   if($('#pwfinish'))$('#pwfinish').onclick=()=>sdk.runTransaction(db,async tx=>{let d=await tx.get(control);if(!d.data()?.active)return;let id=d.data().active,q=await tx.get(req(id));if(q.exists())tx.update(req(id),{state:'done'});tx.set(control,{active:''})}).catch(err);
+   root.querySelectorAll('[data-pwstart]').forEach(b=>b.onclick=()=>sdk.runTransaction(db,async tx=>{let d=await tx.get(control),q=await tx.get(req(b.dataset.pwstart));if(d.data()?.active||q.data()?.state!=='pending')return;tx.update(req(b.dataset.pwstart),{state:'playing'});tx.set(control,{active:b.dataset.pwstart})}).catch(err));
+   root.querySelectorAll('[data-pwreject]').forEach(b=>b.onclick=()=>sdk.runTransaction(db,async tx=>{const ref=req(b.dataset.pwreject),q=await tx.get(ref);if(q.data()?.state==='pending')tx.update(ref,{state:'rejected'})}).catch(err));
+  }else{
+   if(!$('#pwvideo'))$('#pwdj').innerHTML='<p id="pwplaying"></p><form id="pwrequest"><label>YouTube линк<input type="url" required id="pwvideo" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off"></label><button class="wide">Предложи видео</button></form>';
+   $('#pwplaying').textContent=dj?'▶ Учителят пуска одобрено видео. Фоновата музика е спряна.':'Предложи любим коледен клип. Учителят ще прегледа и пусне предложенията по ред.';
+   $('#pwrequest').hidden=!!ownRequest;
+   $('#pwqueue').textContent=ownRequest?({pending:'Твоето предложение чака одобрение.',playing:'Твоето видео е одобрено и се пуска.',done:'Твоето видео приключи.',rejected:'Предложението не беше одобрено.'})[ownRequest.state]||'Предложението е записано.':'';
+   $('#pwrequest').onsubmit=async e=>{e.preventDefault();const video=parseYoutube($('#pwvideo').value);if(!video){msg('#pwdjstatus','Въведи валиден линк към YouTube видео.');return}if(!Number.isInteger(ownIndex))return;try{if(demoIds){ownRequest={video,state:'pending',index:ownIndex};renderDJ()}else await sdk.setDoc(doc('sessions',sid,'musicRequests',ownBox),{video,index:ownIndex,state:'pending',created:sdk.serverTimestamp()});msg('#pwdjstatus','Предложението е изпратено!')}catch(e){msg('#pwdjstatus','Вече имаш предложение или сесията е затворена.');console.error(e)}};
+  }
+ }
+ table();renderDJ();
+ if(demoIds)return;
+ const listen=(path,fn)=>unsub.push(sdk.onSnapshot(path,s=>{if(current())fn(s)},err));
+ listen(col('sessions',sid,'drinks'),s=>{drinks=s.docs.map(d=>d.data());table()});
+ listen(col('sessions',sid,'cakes'),s=>{cakes=s.docs.map(d=>d.data());table()});
+ listen(doc('sessions',sid,'partyControl','dj'),s=>{dj=s.data()?.active||'';renderDJ()});
+ if(isTeacher)listen(col('sessions',sid,'musicRequests'),s=>{queue=s.docs.map(d=>({id:d.id,...d.data()}));renderDJ()});
+ else if(ownBox)listen(doc('sessions',sid,'musicRequests',ownBox),s=>{ownRequest=s.exists()?s.data():null;renderDJ()});
 }

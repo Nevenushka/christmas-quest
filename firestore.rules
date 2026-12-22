@@ -7,11 +7,63 @@ service cloud.firestore {
   function link(s){return get(/databases/$(database)/documents/sessions/$(s)/links/$(request.auth.uid)).data.code;}
   function ticket(s,c){return /databases/$(database)/documents/sessions/$(s)/tickets/$(c);}
   function box(s,b){return /databases/$(database)/documents/sessions/$(s)/boxes/$(b);}
+  function winner(s){
+   return signed() && get(ticket(s,link(s))).data.passed == true &&
+     get(ticket(s,link(s))).data.box != '';
+  }
+  function ownGift(s,b){
+   return winner(s) && get(ticket(s,link(s))).data.box == b &&
+     get(box(s,b)).data.claimed == true;
+  }
+  function partyRead(s){return admin() || winner(s);}
+  function giftIndex(s,b,i){
+   return i is int && i >= 0 && i < 26 &&
+     i == get(/databases/$(database)/documents/sessions/$(s)/prizes/$(b)).data.index;
+  }
+  function hex(c){return c is string && c.matches('^#[0-9a-fA-F]{6}$');}
+  function treat(s,b,k){
+   let d=request.resource.data;
+   return ownGift(s,b) && active(s) && d.keys().hasOnly(['kind','base','a','b','mix','cup','tops','index']) &&
+    d.kind==k && ((k=='drink' && d.base in ['cocoa','tea','latte']) ||
+      (k=='cake' && d.base in ['vanilla','chocolate','berry'])) &&
+    hex(d.a) && hex(d.b) && hex(d.cup) && d.mix is int && d.mix >= 0 && d.mix <= 100 &&
+    d.tops is list && d.tops.size() <= 8 && d.tops.hasOnly(['marsh','sprinkles','honey','cookie','cream','candy','choc','berry','cinnamon','stars','mint','wafer']) &&
+    giftIndex(s,b,d.index);
+  }
   match /admins/{uid} {allow get: if signed() && request.auth.uid == uid; allow list,write: if false;}
   match /settings/{id} {allow read,write: if admin();}
   match /sessions/{s} {
    allow read: if signed();
    allow write: if admin();
+   match /drinks/{b} {
+    allow read: if partyRead(s);
+    allow create,update: if treat(s,b,'drink');
+    allow delete: if admin();
+   }
+   match /cakes/{b} {
+    allow read: if partyRead(s);
+    allow create,update: if treat(s,b,'cake');
+    allow delete: if admin();
+   }
+   match /musicRequests/{b} {
+    allow get: if admin() || ownGift(s,b);
+    allow list: if admin();
+    allow create: if ownGift(s,b) && active(s) &&
+      request.resource.data.keys().hasOnly(['video','index','state','created']) &&
+      request.resource.data.video is string &&
+      request.resource.data.video.matches('^[A-Za-z0-9_-]{11}$') &&
+      giftIndex(s,b,request.resource.data.index) &&
+      request.resource.data.state=='pending' && request.resource.data.created==request.time;
+    allow update,delete: if admin();
+   }
+   match /partyControl/{id} {
+    allow get: if partyRead(s) && id=='dj';
+    allow create,update: if admin() && id=='dj' &&
+     request.resource.data.keys().hasOnly(['active']) &&
+     request.resource.data.active is string &&
+     (request.resource.data.active=='' || request.resource.data.active.matches('^[0-9]{2}$'));
+    allow list,delete: if admin();
+   }
    match /links/{uid} {
     allow get: if signed() && request.auth.uid == uid;
     allow list: if admin();
