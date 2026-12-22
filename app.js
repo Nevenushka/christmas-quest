@@ -88,3 +88,102 @@ async function teacherGallery() {
     });
   } catch(e) { fail(e); }
 }
+
+
+/* Character exports and shared party room. No changes to claims or tickets. */
+function characterSVG(i,animated=true){
+  const docSVG=new DOMParser().parseFromString(giftSVG(i,'',animated),'image/svg+xml');
+  const root=docSVG.documentElement;
+  const stage=[...root.children].find(n=>n.localName==='g'&&n.hasAttribute('font-family'));
+  const figures=[...stage.children].filter(n=>n.localName==='g');
+  const stars=[...root.children].filter(n=>n.localName==='g'&&n.hasAttribute('opacity')).filter((_,j)=>j%4===0);
+  const ser=new XMLSerializer();
+  return '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 400 400"><title>'+esc(GIFTS[i].name)+'</title><g transform="translate(0 10)">'+[...stars,...figures].map(n=>ser.serializeToString(n)).join('')+'</g></svg>';
+}
+async function rasterSVG(svg,w,h,filename,outline=false){
+  const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml;charset=utf-8'}));
+  try{
+    const img=new Image();
+    await new Promise((ok,no)=>{img.onload=ok;img.onerror=()=>no(Error('Неуспешно зареждане на SVG.'));img.src=url});
+    const c=document.createElement('canvas');c.width=w;c.height=h;
+    const ctx=c.getContext('2d');
+    if(outline){
+      const inset=10,s=w-2*inset;
+      for(let j=0;j<20;j++){const a=j*Math.PI/10;ctx.drawImage(img,inset+5*Math.cos(a),inset+5*Math.sin(a),s,s)}
+      ctx.globalCompositeOperation='source-in';ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.globalCompositeOperation='source-over';ctx.drawImage(img,inset,inset,s,s);
+    }else ctx.drawImage(img,0,0,w,h);
+    const blob=await new Promise(ok=>c.toBlob(ok,'image/png'));
+    if(!blob)throw Error('PNG не можа да бъде създаден.');
+    download(blob,filename);
+  }finally{URL.revokeObjectURL(url)}
+}
+const saveHero=i=>download(new Blob([characterSVG(i)],{type:'image/svg+xml;charset=utf-8'}),'little-friend-'+boxid(i)+'.svg');
+const saveSticker=i=>rasterSVG(characterSVG(i,false),512,512,'sticker-'+boxid(i)+'.png',true).catch(fail);
+function makeStickerButton(i){
+ const b=document.createElement('button');b.className='ghost';b.textContent='↓ Стикер за Viber (PNG)';b.onclick=()=>saveSticker(i);return b;
+}
+const oldRevealForParty=reveal;
+reveal=async function(festive){
+  await oldRevealForParty(festive);
+  if(mode!=='gift')return;
+  const i=demo?demoPrize[Number(ticket.box)-1]:(await sdk.getDoc(doc('sessions',session,'prizes',ticket.box))).data().index;
+  if(mode!=='gift')return;
+  $('#svg').textContent='↓ Анимиран герой (SVG)';$('#svg').onclick=()=>saveHero(i);
+  $('#png').textContent='↓ Цяла картичка (PNG)';
+  $('#png').after(makeStickerButton(i));
+  const party=document.createElement('button');party.className='wide';party.textContent='🎉 Влез в коледната парти стая';
+  party.onclick=async()=>{try{const label=demo?'Демо':(await sdk.getDoc(doc('sessions',session))).data().label;partyRoom(session,label,()=>reveal(false),demo?[i]:null)}catch(e){fail(e)}};
+  $('#back').before(party);
+  const note=app.querySelector('.download + p');
+  if(note)note.textContent='SVG е само анимираният герой с прозрачен фон. PNG стикерът е 512 × 512 — добави го във Viber през „Създаване на стикер“. Запази личния код за повторно изтегляне.';
+};
+const oldGalleryForParty=teacherGallery;
+teacherGallery=async function(){
+ await oldGalleryForParty();
+ if(mode!=='gallery')return;
+ document.querySelectorAll('[data-gallery-svg]').forEach(b=>{const i=Number(b.dataset.gallerySvg);b.textContent='↓ Герой SVG';b.onclick=()=>saveHero(i)});
+ document.querySelectorAll('[data-gallery-png]').forEach(b=>{const i=Number(b.dataset.galleryPng);b.textContent='↓ Картичка PNG';b.after(makeStickerButton(i))});
+};
+const oldAdminForParty=admin;
+admin=async function(){
+ await oldAdminForParty();if(mode!=='admin')return;
+ document.querySelectorAll('[data-view]').forEach(b=>{
+   const sid=b.dataset.view,label=b.parentElement.querySelector('strong').textContent;
+   const p=document.createElement('button');p.className='ghost';p.textContent='🎉 Парти стая';
+   p.onclick=()=>partyRoom(sid,label,()=>admin(),null);b.after(p);
+ });
+};
+/* Render a festive room with earned characters, for both live view and photo. */
+function partySVG(ids,label,animated=true){
+ const sorted=[...new Set(ids)].sort((a,b)=>a-b);
+ const lights=Array.from({length:23},(_,j)=>'<circle cx="'+(55+j*50)+'" cy="'+(88+Math.sin(j*.55)*16)+'" r="7" fill="'+['#ffce87','#e899cf','#93e5c4','#9dd6ff'][j%4]+'">'+(animated?'<animate attributeName="opacity" values=".4;1;.4" dur="'+(1.4+j%4*.3)+'s" repeatCount="indefinite"/>':'')+'</circle>').join('');
+ const snow=Array.from({length:24},(_,j)=>'<circle cx="'+(45+j*47%310)+'" cy="'+(140+j*53%154)+'" r="'+(2+j%3)+'" fill="#e2edf9" opacity=".8"/>').join('');
+ const ornaments=Array.from({length:15},(_,j)=>'<circle cx="'+(1000+(j%2?1:-1)*(8+j*4))+'" cy="'+(200+j*13)+'" r="8" fill="'+['#f5cb83','#ef9dbd','#a0e9ce'][j%3]+'"/>').join('');
+ const chars=sorted.map((i,j)=>{
+   const row=Math.floor(j/9),count=Math.min(9,sorted.length-row*9),col=j%9,x=600+(col-(count-1)/2)*119-64,y=340+row*144;
+   return characterSVG(i,animated).replace('width="512" height="512"','x="'+x+'" y="'+y+'" width="128" height="128"')+'<text x="'+(x+64)+'" y="'+(y+124)+'" font-size="12" font-weight="700" fill="#fff6e6" text-anchor="middle">'+esc(GIFTS[i].name)+'</text>';
+ }).join('');
+ const tree='<g><rect x="981" y="350" width="37" height="45" rx="8" fill="#a87d54"/><path d="M1000 135 924 250H955L900 335H930L882 391H1118L1070 335H1100L1045 250H1076Z" fill="#2c8877"/><path d="M1000 135 924 250H955L900 335H930L882 391H1000Z" fill="#388f80"/><path d="M1000 115l7 16 17 2-12 11 3 17-15-8-15 8 3-17-12-11 17-2Z" fill="#ffe5a0"/>'+ornaments+'<g fill="#e99cbf"><rect x="873" y="367" width="52" height="37" rx="5"/><rect x="1053" y="375" width="51" height="35" rx="5" fill="#92d7ce"/><path d="M899 367v37m-26-19h52m154-10v35m-26-18h51" stroke="#ffe0a2" stroke-width="5"/></g></g>';
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="850" viewBox="0 0 1200 850"><defs><linearGradient id="partywall" x2="0" y2="1"><stop stop-color="#203a57"/><stop offset="1" stop-color="#345e65"/></linearGradient><linearGradient id="partyfloor" x2="0" y2="1"><stop stop-color="#3d5267"/><stop offset="1" stop-color="#263047"/></linearGradient></defs><rect width="1200" height="850" rx="24" fill="url(#partywall)"/><rect x="16" y="16" width="1168" height="818" rx="18" fill="none" stroke="#e9c990" stroke-width="2"/><path d="M18 380H1182V832H18Z" fill="url(#partyfloor)"/><path d="M18 520H1182M18 665H1182M18 810H1182M600 380L410 832M600 380L790 832" stroke="#ffffff" opacity=".09" stroke-width="2"/><g font-family="system-ui,sans-serif"><text x="600" y="53" font-size="32" fill="#ffe5a4" font-weight="800" text-anchor="middle">LITTLE DIGITAL FRIENDS · CHRISTMAS PARTY</text><path d="M50 88Q180 123 310 88T570 88 830 88 1150 88" fill="none" stroke="#e1c49b" stroke-width="2"/>'+lights+'<rect x="40" y="128" width="320" height="192" rx="18" fill="#10243c" stroke="#b3d5d9" stroke-width="5"/>'+snow+'<path d="M200 128v192M40 225h320" stroke="#b3d5d9" stroke-width="5"/><path d="M45 286Q112 251 200 285T355 282V315H45Z" fill="#d7e9f4"/><g><path d="M600 90v40" stroke="#dbeaf3" stroke-width="3"/><circle cx="600" cy="170" r="39" fill="#bbdce9" stroke="#eaf7ff" stroke-width="3"/><path d="M562 170h76m-69-22h62m-62 44h62m-31-61v78m0-78q-55 39 0 78m0-78q55 39 0 78" fill="none" stroke="#edf9ff" stroke-opacity=".85" stroke-width="2"/></g>'+tree+'<rect x="381" y="238" width="438" height="82" rx="20" fill="#102c3d" stroke="#f0d093" stroke-width="1"/><text x="600" y="272" font-size="24" font-weight="800" fill="#fff0d3" text-anchor="middle">'+esc(label)+'</text><text x="600" y="298" font-size="15" fill="#a9ddd0" text-anchor="middle">'+sorted.length+' / 26 дигитални приятели · 2026</text>'+chars+'<text x="600" y="815" font-size="17" font-weight="700" fill="#f3d9a1" text-anchor="middle">✦ ВЕСЕЛА КОЛЕДА ✦</text></g></svg>';
+}
+let partyGeneration=0;
+function partyRoom(sid,label,goBack,demoIds){
+ stop();mode='party';const token=++partyGeneration;
+ let ids=[],busyPhoto=false,revision=0;
+ const current=()=>mode==='party'&&token===partyGeneration;
+ render(panel('<div class="row"><div><div class="eyebrow">Christmas Party Room</div><h2>Коледно парти · '+esc(label)+'</h2></div><button class="ghost" id="partyback">← Назад</button></div><p>Всеки спечелен герой се появява тук автоматично. Снимката не включва ученически имена или лични кодове.</p><div class="row"><strong id="partycount">Зареждаме…</strong><button id="partyphoto" disabled>📸 Направи обща снимка</button></div><p id="status" class="status" role="status"></p><div id="partyscene" style="border-radius:16px;overflow:hidden;background:#1a3b46"></div>'));
+ const draw=()=>{if(!current())return;$('#partycount').textContent=ids.length+' от 26 героя';$('#partyphoto').disabled=busyPhoto||!ids.length;$('#partyscene').innerHTML=partySVG(ids,label,!matchMedia('(prefers-reduced-motion: reduce)').matches).replace('width="1200" height="850"','width="1200" height="850" style="width:100%;height:auto;display:block"')};
+ $('#partyback').onclick=()=>{stop();partyGeneration++;Promise.resolve(goBack()).catch(fail)};
+ $('#partyphoto').onclick=async()=>{if(busyPhoto||!ids.length)return;busyPhoto=true;draw();try{for(let n=3;n>0;n--){if(!current())return;status('Усмивка! '+n+'…');await new Promise(r=>setTimeout(r,700))}if(!current())return;tone();confetti();status('Весела Коледа! Снимката е готова.');await rasterSVG(partySVG(ids,label,false),1800,1275,'christmas-party-'+label.replace(/[^\p{L}\p{N}-]+/gu,'-').slice(0,70)+'.png')}catch(e){if(current())fail(e)}finally{busyPhoto=false;if(current())draw()}};
+ if(demoIds){ids=demoIds;draw();return}
+ draw();
+ const cache=new Map();
+ unsub.push(sdk.onSnapshot(col('sessions',sid,'boxes'),async snap=>{
+   const n=++revision;
+   try{
+     const claimed=snap.docs.filter(d=>d.data().claimed).map(d=>d.id);
+     await Promise.all(claimed.filter(b=>!cache.has(b)).map(async b=>{const p=await sdk.getDoc(doc('sessions',sid,'prizes',b));if(!p.exists())throw Error('Липсва подарък.');const i=p.data().index;if(!Number.isInteger(i)||i<0||i>=GIFTS.length)throw Error('Невалиден подарък.');cache.set(b,i)}));
+     if(!current()||n!==revision)return;ids=claimed.map(b=>cache.get(b));draw();if(!busyPhoto)status('');
+   }catch(e){if(current()&&n===revision)fail(e)}
+ },e=>{if(current())fail(e)}));
+}

@@ -53,7 +53,14 @@ service cloud.firestore {
        getAfter(ticket(s,link(s))).data.box == b);
    }
    match /prizes/{b} {
-    allow get: if admin() || (signed() && get(ticket(s,link(s))).data.box == b);
+    // Party room: only winners with a valid ticket can see already claimed prizes.
+    // Unopened prize mapping, private codes and answers remain restricted.
+    allow get: if admin() || (signed() && (
+      get(ticket(s,link(s))).data.box == b ||
+      (get(ticket(s,link(s))).data.passed == true &&
+       get(ticket(s,link(s))).data.box != '' &&
+       get(box(s,b)).data.claimed == true)
+    ));
     allow list,write: if admin();
    }
   }
