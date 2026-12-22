@@ -1,0 +1,61 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function signed(){return request.auth != null;}
+  function admin(){return signed() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));}
+  function active(s){return get(/databases/$(database)/documents/sessions/$(s)).data.active == true;}
+  function link(s){return get(/databases/$(database)/documents/sessions/$(s)/links/$(request.auth.uid)).data.code;}
+  function ticket(s,c){return /databases/$(database)/documents/sessions/$(s)/tickets/$(c);}
+  function box(s,b){return /databases/$(database)/documents/sessions/$(s)/boxes/$(b);}
+  match /admins/{uid} {allow get: if signed() && request.auth.uid == uid; allow list,write: if false;}
+  match /settings/{id} {allow read,write: if admin();}
+  match /sessions/{s} {
+   allow read: if signed();
+   allow write: if admin();
+   match /links/{uid} {
+    allow get: if signed() && request.auth.uid == uid;
+    allow list: if admin();
+    allow create,update: if signed() && request.auth.uid == uid &&
+      request.resource.data.keys().hasOnly(['code']) && request.resource.data.code is string &&
+      exists(ticket(s,request.resource.data.code));
+    allow delete: if admin();
+   }
+   match /tickets/{c} {
+    // Random 128-bit bearer code: exact get only; listing restricted to teacher.
+    allow get: if signed();
+    allow list,create,delete: if admin();
+    allow update: if admin() || (signed() && active(s) && link(s)==c && (
+      (resource.data.box == '' && resource.data.passed == false &&
+       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['passed','answer','name']) &&
+       request.resource.data.passed == true &&
+       request.resource.data.answer == get(/databases/$(database)/documents/sessions/$(s)/answers/$(c)).data.correct &&
+       request.resource.data.name is string && request.resource.data.name.size() <= 40 &&
+       request.resource.data.name.size() > 0) ||
+      (resource.data.passed == true && resource.data.box == '' &&
+       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['box']) &&
+       request.resource.data.box is string &&
+       get(box(s,request.resource.data.box)).data.claimed == false &&
+       getAfter(box(s,request.resource.data.box)).data.claimed == true &&
+       getAfter(box(s,request.resource.data.box)).data.uid == request.auth.uid)
+     ));
+   }
+   match /answers/{c} {allow read,write: if admin();}
+   match /boxes/{b} {
+    allow read: if signed();
+    allow create,delete: if admin();
+    allow update: if admin() || (signed() && active(s) &&
+       resource.data.claimed == false &&
+       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['claimed','uid']) &&
+       request.resource.data.claimed == true &&
+       request.resource.data.uid == request.auth.uid &&
+       get(ticket(s,link(s))).data.passed == true &&
+       get(ticket(s,link(s))).data.box == '' &&
+       getAfter(ticket(s,link(s))).data.box == b);
+   }
+   match /prizes/{b} {
+    allow get: if admin() || (signed() && get(ticket(s,link(s))).data.box == b);
+    allow list,write: if admin();
+   }
+  }
+ }
+}
