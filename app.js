@@ -172,50 +172,80 @@ function partySVG(ids,label,animated=true){
  const fireplace='<g><rect x="57" y="250" width="276" height="132" rx="13" fill="#b17167"/><path d="M67 269h256M67 295h256M67 321h256M67 347h256M67 373h256" stroke="#e4a494" stroke-width="2" opacity=".6"/><path d="M121 372v-58a74 74 0 0 1 148 0v58Z" fill="#27243c"/><ellipse cx="195" cy="359" rx="50" ry="17" fill="#f3a362" opacity=".35"/><path d="M166 353q-14-26 13-48-2 21 11 22 17-28 15-46 30 22 22 50 14-13 16-23 13 34-8 48-40 20-69-3Z" fill="#ffc16c">'+(animated?'<animate attributeName="opacity" values=".65;1;.8;1;.65" dur="1.8s" repeatCount="indefinite"/>':'')+'</path><path d="M183 355q-9-14 10-30 3 12 12 5 13 16 6 24Z" fill="#fff0ad"/><path d="M154 368l81-8m-73-9 70 17" stroke="#9c674c" stroke-width="9" stroke-linecap="round"/><rect x="47" y="240" width="296" height="16" rx="6" fill="#e1ae8d"/><g fill="#e8879d"><path d="M101 258h33v31q18 4 15 18-11 13-45 0Z"/><path d="M251 258h33v31q18 4 15 18-11 13-45 0Z"/></g><path d="M101 259h33m117 0h33" stroke="#fff1d2" stroke-width="9"/><rect x="45" y="381" width="300" height="12" rx="4" fill="#d2a27d"/></g>';
  return '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="850" viewBox="0 0 1200 850"><defs><linearGradient id="partywall" x2="0" y2="1"><stop stop-color="#173d4d"/><stop offset="1" stop-color="#315f61"/></linearGradient><linearGradient id="partyfloor" x2="0" y2="1"><stop stop-color="#654354"/><stop offset="1" stop-color="#26384a"/></linearGradient><radialGradient id="partyglow"><stop stop-color="#ffd59e" stop-opacity=".65"/><stop offset="1" stop-color="#ffd59e" stop-opacity="0"/></radialGradient></defs><rect width="1200" height="850" rx="24" fill="url(#partywall)"/><rect x="17" y="17" width="1166" height="816" rx="18" fill="none" stroke="#ecc78e" stroke-width="2"/><circle cx="200" cy="300" r="218" fill="url(#partyglow)"/><circle cx="1008" cy="285" r="208" fill="url(#partyglow)"/><path d="M18 380H1182V832H18Z" fill="url(#partyfloor)"/>'+floor+'<ellipse cx="600" cy="589" rx="554" ry="224" fill="#fce8aa" opacity=".04" stroke="#eac59c" stroke-opacity=".2" stroke-width="3"/><g font-family="system-ui,sans-serif"><text x="600" y="54" font-size="31" fill="#ffe5a4" font-weight="800" text-anchor="middle">LITTLE DIGITAL FRIENDS · CHRISTMAS PARTY</text>'+garland+wallStars+'<rect x="43" y="120" width="310" height="130" rx="20" fill="#142d48" stroke="#c6e4dd" stroke-width="4"/>'+snow+'<path d="M198 120v130M43 185h310" stroke="#c6e4dd" stroke-width="4"/><path d="M48 225Q110 200 198 226T348 220V245H48Z" fill="#d4e6f4"/><path d="M43 122Q101 140 70 220L41 249m312-127q-58 18-27 98l29 29" fill="#df9caa" stroke="#f1c0c6" stroke-width="2"/>'+fireplace+'<g><path d="M600 104v27" stroke="#ffe6cb" stroke-width="3"/><circle cx="600" cy="169" r="42" fill="#afc7dc" stroke="#fff0df" stroke-width="3"/><path d="M560 169h80m-72-23h64m-64 46h64m-32-65v84m0-84q-59 42 0 84m0-84q59 42 0 84" fill="none" stroke="#fff3de" stroke-width="2"/><g fill="#fef0ce" opacity=".35"><path d="M573 132 470 110 540 170ZM627 132 730 110 660 170ZM570 181 459 226 565 205ZM630 181 741 226 635 205Z"/></g>'+star(647,136,9,'#fff2c4')+'</g>'+tree+'<rect x="376" y="237" width="448" height="87" rx="20" fill="#173541" stroke="#efd09a" stroke-width="1.5"/><rect x="384" y="245" width="432" height="71" rx="15" fill="none" stroke="#efd09a" stroke-opacity=".3"/><text x="600" y="274" font-size="24" font-weight="800" fill="#fff0d3" text-anchor="middle">'+esc(label)+'</text><text x="600" y="301" font-size="15" fill="#acdcd1" text-anchor="middle">'+sorted.length+' / 26 дигитални приятели · 2026</text>'+chars+'<text x="600" y="815" font-size="17" font-weight="700" fill="#f3d9a1" text-anchor="middle">✦ ВЕСЕЛА КОЛЕДА ✦</text></g></svg>';
 }
-/* Original, soft music-box melody with gentle bell harmonics. No external audio. */
+/* Jingle Bells (J. Pierpont, 1857), original synthesized festive pop arrangement. */
 function attachPartyMusic(){
   const b=document.createElement('button');b.className='ghost';b.type='button';b.textContent='♫ Музика: пусни';b.setAttribute('aria-pressed','false');
   $('#partyphoto').before(b);
-  let audio=null,timer=null,playing=false,disposed=false,next=0,step=0,master=null;
-  const melody=[72,76,79,76,74,77,81,77,76,79,83,79,74,77,79,0,72,76,84,79,81,77,74,0,76,79,83,84,79,76,72,0];
-  const bass=[48,50,52,55,48,53,52,55];
+  let audio=null,timer=null,playing=false,disposed=false,next=0,step=0,master=null,noise=null;
+  const bpm=126,beat=60/bpm;
+  /* 16-bar chorus; eighth-note subdivisions, 0 means no new note. */
+  const bars=[
+    [76,0,76,0,76,0,0,0],[76,0,76,0,76,0,0,0],
+    [76,0,79,0,72,0,74,0],[76,0,0,0,0,0,0,0],
+    [77,0,77,0,77,77,77,0],[77,0,76,0,76,76,76,0],
+    [76,0,74,0,74,0,76,0],[74,0,0,0,79,0,0,0],
+    [76,0,76,0,76,0,0,0],[76,0,76,0,76,0,0,0],
+    [76,0,79,0,72,0,74,0],[76,0,0,0,0,0,0,0],
+    [77,0,77,0,77,77,77,0],[77,0,76,0,76,76,76,0],
+    [79,0,79,0,77,0,74,0],[72,0,0,0,0,0,0,0]
+  ];
+  const chords=[[48,52,55],[48,52,55],[48,52,55],[48,52,55],[53,57,60],[48,52,55],[50,54,57],[55,59,62],[48,52,55],[48,52,55],[48,52,55],[48,52,55],[53,57,60],[48,52,55],[55,59,62],[48,52,55]];
   const hz=n=>440*2**((n-69)/12);
-  function bell(note,when,level,duration=0.8,soft=false){
-    if(!note||!audio||!master)return;
-    for(const [ratio,amp] of (soft?[[1,1]]:[[1,1],[2,.23],[3.01,.12]])){
-      const osc=audio.createOscillator(),gain=audio.createGain();osc.type=soft?'triangle':'sine';osc.frequency.value=hz(note)*ratio;
-      gain.gain.setValueAtTime(.0001,when);gain.gain.exponentialRampToValueAtTime(level*amp,when+.025);gain.gain.exponentialRampToValueAtTime(.0001,when+duration);
-      osc.connect(gain);gain.connect(master);osc.start(when);osc.stop(when+duration+.03);
-    }
+  function pluck(note,when,level,duration,type='triangle',ratio=1){
+    const osc=audio.createOscillator(),gain=audio.createGain();osc.type=type;osc.frequency.value=hz(note)*ratio;
+    gain.gain.setValueAtTime(.0001,when);gain.gain.exponentialRampToValueAtTime(level,when+.012);gain.gain.exponentialRampToValueAtTime(.0001,when+duration);
+    osc.connect(gain);gain.connect(master);osc.start(when);osc.stop(when+duration+.02);
+  }
+  function bell(note,when,level=.14,duration=.32){
+    pluck(note,when,level,duration,'triangle');pluck(note,when,level*.27,duration*.72,'sine',2);pluck(note,when,level*.12,.21,'sine',3.01);
+  }
+  function kick(when){
+    const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.setValueAtTime(130,when);o.frequency.exponentialRampToValueAtTime(52,when+.13);
+    g.gain.setValueAtTime(.12,when);g.gain.exponentialRampToValueAtTime(.0001,when+.19);o.connect(g);g.connect(master);o.start(when);o.stop(when+.2);
+  }
+  function tick(when,clap=false){
+    if(!noise)return;
+    const s=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain();s.buffer=noise;f.type='highpass';f.frequency.value=clap?1400:6200;
+    g.gain.setValueAtTime(clap?.045:.024,when);g.gain.exponentialRampToValueAtTime(.0001,when+(clap?.11:.055));s.connect(f);f.connect(g);g.connect(master);s.start(when);s.stop(when+(clap?.12:.065));
   }
   function schedule(){
     if(!playing||!audio)return;
     if(next<audio.currentTime)next=audio.currentTime+.04;
     while(next<audio.currentTime+.32){
-      const ix=step%melody.length;bell(melody[ix],next,.15,.68);
-      if(ix%4===0){bell(bass[Math.floor(ix/4)],next,.065,1.3,true);bell(bass[Math.floor(ix/4)]+7,next,.035,1.05,true)}
-      if(ix%8===7)bell(91,next,.035,.58);
-      next+=.47;step++;
+      const ix=step%(bars.length*8),bar=Math.floor(ix/8),sub=ix%8,note=bars[bar][sub],chord=chords[bar];
+      if(note)bell(note,next,.135,sub===4&&bars[bar][6]===0?.68:.33);
+      // Soft disco-pop beat, bass movement and offbeat chord stabs.
+      if(sub===0||sub===4)kick(next);
+      if(sub===2||sub===6){kick(next);tick(next,true)}
+      if(sub%2===1){
+        tick(next);
+        for(const n of chord)pluck(n+12,next,.033,.15,'triangle');
+        if(sub===3||sub===7){pluck(88+(bar%3)*2,next,.028,.22,'sine',1);pluck(88+(bar%3)*2,next,.009,.15,'sine',1.52)}
+      }
+      if(sub%2===0)pluck(chord[0]-(sub===4?5:12),next,.10,.27,'triangle');
+      if(sub===7&&(bar%4===3))bell(84,next,.055,.22);
+      step++;next+=beat/2;
     }
   }
   function update(){b.textContent=playing?'♫ Музика: спри':'♫ Музика: пусни';b.setAttribute('aria-pressed',String(playing))}
   function halt(){
     playing=false;if(timer!==null){clearInterval(timer);timer=null}
-    if(audio){const a=audio;audio=null;master=null;a.close().catch(()=>{})}update();
+    if(audio){const a=audio;audio=null;master=null;noise=null;a.close().catch(()=>{})}update();
   }
   async function begin(){
     if(disposed||playing)return;
     try{
-      const ctx=new (window.AudioContext||window.webkitAudioContext)();audio=ctx;master=ctx.createGain();master.gain.value=.18;master.connect(ctx.destination);
+      const ctx=new (window.AudioContext||window.webkitAudioContext)();audio=ctx;master=ctx.createGain();master.gain.value=.23;
+      const compressor=ctx.createDynamicsCompressor();compressor.threshold.value=-16;compressor.ratio.value=3;master.connect(compressor);compressor.connect(ctx.destination);
+      noise=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*.15),ctx.sampleRate);const data=noise.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
       await ctx.resume();
       if(disposed||audio!==ctx){ctx.close().catch(()=>{});return}
       if(ctx.state!=='running'){halt();return}
-      playing=true;next=ctx.currentTime+.05;step=0;schedule();timer=setInterval(schedule,100);update();
+      playing=true;next=ctx.currentTime+.05;step=0;schedule();timer=setInterval(schedule,80);update();
     }catch{halt()}
   }
   b.onclick=()=>playing?halt():begin();
   unsub.push(()=>{disposed=true;halt()});
-  // Start quietly after the explicit entrance interaction when the browser permits.
   begin();
 }
 let partyGeneration=0;
