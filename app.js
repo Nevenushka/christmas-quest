@@ -33,3 +33,58 @@ async function admin(){stop();mode='admin';let b=await sdk.getDoc(doc('settings'
 async function createSession(){if(busy)return;busy=true;try{let label=$('#label').value.trim(),sel=[...document.querySelectorAll('.checklist input:checked')].map(x=>x.value),q=shuffle(bank.filter(x=>sel.includes(x.category)));if(!label||q.length<26)throw Error('Въведи име и избери категории с поне 26 въпроса.');let sid=rand(),batch=sdk.writeBatch(db),prizes=shuffle(Array.from({length:26},(_,i)=>i));batch.set(doc('sessions',sid),{label,active:true,created:Date.now()});for(let i=0;i<26;i++){let c=rand(),b=boxid(i),{text,category,options,hint,correct}=q[i];batch.set(doc('sessions',sid,'tickets',c),{slot:i+1,name:'',question:{text,category,options,hint},passed:false,box:''});batch.set(doc('sessions',sid,'answers',c),{correct});batch.set(doc('sessions',sid,'boxes',b),{claimed:false,uid:''});batch.set(doc('sessions',sid,'prizes',b),{index:prizes[i]})}await batch.commit();await admin();await results(sid);status('Сесията е създадена. Изтегли личните кодове.')}catch(e){fail(e)}finally{busy=false}}
 async function results(sid){try{unsub.forEach(f=>f());unsub=[];let ref=col('sessions',sid,'tickets');unsub.push(sdk.onSnapshot(ref,s=>{if(mode!=='admin')return;let rows=s.docs.map(d=>({code:d.id,...d.data()})).sort((a,b)=>a.slot-b.slot);$('#results').innerHTML='<div class="row"><h3>Резултати · '+rows.filter(r=>r.box).length+'/26 подаръка</h3><button id="codes">Изтегли кодове (CSV)</button></div><div style="overflow:auto"><table><thead><tr><th>№</th><th>Име</th><th>Въпрос</th><th>Кутия</th><th>Личен код</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+r.slot+'</td><td>'+esc(r.name||'—')+'</td><td>'+(r.passed?'✓':'—')+'</td><td>'+esc(r.box||'—')+'</td><td><code>'+esc(r.code)+'</code></td></tr>').join('')+'</tbody></table></div>';$('#codes').onclick=()=>download(new Blob(['\ufeff№;Код\n'+rows.map(r=>r.slot+';'+r.code).join('\n')],{type:'text/csv;charset=utf-8'}),'private-codes.csv')},fail))}catch(e){fail(e)}}
 init();
+
+/* Teacher gallery: preview only, no session/ticket/box writes. */
+const originalAdmin = admin;
+admin = async function () {
+  await originalAdmin();
+  if (mode !== 'admin' || !$('#logout')) return;
+  const button = document.createElement('button');
+  button.className = 'ghost';
+  button.textContent = '✦ Галерия с подаръци (26)';
+  button.onclick = teacherGallery;
+  $('#logout').before(button);
+};
+async function teacherGallery() {
+  try {
+    if (!auth.currentUser || auth.currentUser.isAnonymous ||
+        !(await sdk.getDoc(doc('admins', auth.currentUser.uid))).exists())
+      throw Error('Необходими са учителски права.');
+    if (mode !== 'admin') return;
+    stop();
+    mode = 'gallery';
+    const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const cards = GIFTS.map((g,i) => {
+      const svg = giftSVG(i,'',animate)
+        .replace('id="bg"', 'id="gallery-bg-'+i+'"')
+        .replace('url(#bg)', 'url(#gallery-bg-'+i+')')
+        .replace('width="800" height="1000"', 'width="800" height="1000" style="display:block;width:100%;height:auto;border-radius:12px"');
+      return '<article class="sub" style="padding:12px;min-width:0"><div role="img" aria-label="'+esc(g.name)+'">'+svg+'</div><h3 style="margin:12px 0 4px">'+esc(g.name)+'</h3><div class="row" style="justify-content:flex-start;gap:6px"><button class="ghost" data-gallery-svg="'+i+'">↓ SVG</button><button class="ghost" data-gallery-png="'+i+'">↓ PNG</button></div></article>';
+    }).join('');
+    render(panel('<div class="row"><h2>Галерия с подаръци · '+GIFTS.length+'</h2><button class="ghost" id="galleryback">← Учителски панел</button></div><p>Разгледай анимираните картички и ги изтегли. Прегледът не заема кутии и не използва ученически кодове.</p><p id="status" class="status" role="status"></p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:14px">'+cards+'</div>'));
+    $('#galleryback').onclick = () => admin().catch(fail);
+    document.querySelectorAll('[data-gallery-svg]').forEach(b => b.onclick = () => {
+      const i = Number(b.dataset.gallerySvg);
+      download(new Blob([giftSVG(i,'')],{type:'image/svg+xml'}),'little-friend-'+boxid(i)+'.svg');
+    });
+    document.querySelectorAll('[data-gallery-png]').forEach(b => b.onclick = () => {
+      const i = Number(b.dataset.galleryPng);
+      const img = new Image();
+      const url = URL.createObjectURL(new Blob([giftSVG(i,'',false)],{type:'image/svg+xml'}));
+      img.onload = () => {
+        try {
+          const c = document.createElement('canvas');
+          c.width=800; c.height=1000;
+          c.getContext('2d').drawImage(img,0,0);
+          c.toBlob(blob => {
+            if(blob) download(blob,'little-friend-'+boxid(i)+'.png');
+            else status('Неуспешно създаване на PNG. Изтегли SVG.');
+          },'image/png');
+        } catch(e) { fail(e); }
+        finally { URL.revokeObjectURL(url); }
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); status('Неуспешно създаване на PNG. Изтегли SVG.'); };
+      img.src = url;
+    });
+  } catch(e) { fail(e); }
+}
